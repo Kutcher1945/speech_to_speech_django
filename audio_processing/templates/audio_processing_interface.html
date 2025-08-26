@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {% load static %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speech-to-Speech Interface</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+    <div class="container">
+        <h1>Speech-to-Speech Process</h1>
+        
+        <!-- Step 1: Record Audio -->
+        <div class="step">
+            <h2>Step 1: Record Audio</h2>
+            <button onclick="startProcess('record')">Record Audio</button>
+            <p id="record-status" class="status"></p>
+        </div>
+
+        <!-- Step 2: Transcribe Audio -->
+        <div class="step">
+            <h2>Step 2: Transcribe Audio</h2>
+            <button onclick="startProcess('transcribe')">Transcribe Audio</button>
+            <p id="transcribe-status" class="status"></p>
+        </div>
+
+        <!-- Step 3: Generate Response -->
+        <div class="step">
+            <h2>Step 3: Generate Response</h2>
+            <input type="text" id="transcribed-text" placeholder="Enter transcribed text" required>
+            <button onclick="startProcess('respond')">Generate Response</button>
+            <p id="respond-status" class="status"></p>
+        </div>
+
+        <!-- Step 4: Text to Speech -->
+        <div class="step">
+            <h2>Step 4: Convert to Speech</h2>
+            <input type="text" id="response-text" placeholder="Enter response text" required>
+            <button onclick="startProcess('speak')">Convert to Speech</button>
+            <p id="speak-status" class="status"></p>
+        </div>
+    </div>
+
+    <script src="{% static 'js/script.js' %}"></script>
+</body>
+</html>
