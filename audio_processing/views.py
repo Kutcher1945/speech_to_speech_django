@@ -1,5 +1,6 @@
 import os
 import datetime
+import uuid
 from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -23,7 +24,7 @@ def upload_and_analyze_mood(request):
 
         uploaded_file = request.FILES['audio']
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        file_name = f"{timestamp}_{uploaded_file.name}"
+        file_name = f"{timestamp}_{uuid.uuid4().hex}.wav"
         file_path = os.path.join(media_dir, file_name)
 
         try:
@@ -67,7 +68,7 @@ def transcribe_view(request):
 
         uploaded_file = request.FILES['audio']
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        file_name = f"{timestamp}_{uploaded_file.name}"
+        file_name = f"{timestamp}_{uuid.uuid4().hex}.wav"
         file_path = os.path.join(media_dir, file_name)
 
         try:
@@ -119,7 +120,7 @@ def tts_view(request):
             return JsonResponse({"status": "error", "message": "No response text provided."}, status=400)
 
         try:
-            audio_file = text_to_speech(response_text)
+            audio_file = text_to_speech(response_text, output_filename=f"{uuid.uuid4().hex}.wav", media_dir=settings.MEDIA_ROOT)
             return JsonResponse({"status": "success", "audio_file": audio_file})
         except Exception as e:
             logger.exception("Error during text-to-speech conversion")

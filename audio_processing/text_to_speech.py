@@ -1,66 +1,88 @@
-import torch
+import logging
 import os
+import re
+import threading
 import wave
 import numpy as np
+import torch
 from num2words import num2words
 
-def silero_text_to_speech(text, filename="response_audio.wav", language="en", speaker="en_0", sample_rate=48000):
-    # Load the TTS model from Silero
+logger = logging.getLogger(__name__)
+_MODEL_LOCK = threading.Lock()
+_MODEL_CACHE = {}
+
+
+def _load_silero(language, model_id):
+    cache_key = (language, model_id)
+    if cache_key in _MODEL_CACHE:
+        return _MODEL_CACHE[cache_key]
     model, _ = torch.hub.load(
-        repo_or_dir='snakers4/silero-models',
-        model='silero_tts',
+        repo_or_dir="snakers4/silero-models",
+        model="silero_tts",
         language=language,
-        speaker=f'v3_{language}'
+        speaker=model_id,
     )
-    model.to('cpu')  # Use CPU for inference
-
-    # Generate audio
-    audio = model.apply_tts(text=text, speaker=speaker, sample_rate=sample_rate)
-
-    # Save the audio to a file
-    with open(filename, 'wb') as f:
-        f.write(audio.numpy().tobytes())
-
-    return filename
+    model.to("cpu")
+    _MODEL_CACHE[cache_key] = model
+    return model
 
 
-def preprocess_text(text):
-    # Convert all numbers to words in Russian
+def detect_language(text: str) -> str:
+    return "ru" if re.search(r"[а-яА-Я]", text) else "en"
+
+
+def _sanitize_text(text: str, language: str) -> str:
+    text = "".join(ch for ch in text if ch.isprintable())
+    if language == "ru":
+        text = re.sub(r"[^а-яА-Я0-9\s\.,!\?-]", " ", text)
+    else:
+        text = re.sub(r"[^a-zA-Z0-9\s\.,!\?-]", " ", text)
+    return " ".join(text.split())
+
+
+def preprocess_text(text: str, language: str) -> str:
+    text = text.strip()
+    if not text:
+        raise ValueError("Empty text for TTS")
+
     words = text.split()
     processed_words = []
     for word in words:
-        if word.isdigit():  # Check if the word is a number
-            word = num2words(int(word), lang='ru')  # Convert number to words in Russian
+        if word.isdigit():
+            num_lang = "ru" if language == "ru" else "en"
+            word = num2words(int(word), lang=num_lang)
         processed_words.append(word)
-    return " ".join(processed_words)
+    cleaned = " ".join(processed_words)
+    cleaned = _sanitize_text(cleaned, language)
+    if not cleaned:
+        raise ValueError("Text became empty after cleaning")
+    return cleaned
 
-def text_to_speech(text, output_filename="response_audio.wav"):
-    media_dir = "media"
+def text_to_speech(text, output_filename="response_audio.wav", media_dir="media"):
     if not os.path.exists(media_dir):
-        os.makedirs(media_dir)
-    
-    output_path = os.path.join(media_dir, output_filename)
+        os.makedirs(media_dir, exist_ok=True)
 
-    # Force language settings to Russian
-    language = 'ru'
-    model_id = 'v3_1_ru'  # Russian model ID
-    speaker = 'xenia'   # Russian speaker, or you can use 'random' if preferred
+    output_path = os.path.join(media_dir, output_filename)
+    language = detect_language(text)
+    if language == "ru":
+        model_id = "v3_1_ru"
+        speaker = "xenia"
+    else:
+        model_id = "v3_en"
+        speaker = "en_0"
     sample_rate = 24000
 
-    # Convert numbers to Russian words
-    text = preprocess_text(text)
+    text = preprocess_text(text, language)
+    model = _load_silero(language, model_id)
 
-    # Load TTS model for Russian
-    model, _ = torch.hub.load('snakers4/silero-models', model='silero_tts', language=language, speaker=model_id)
+    with _MODEL_LOCK:
+        logger.info("TTS: generating audio")
+        audio = model.apply_tts(text=text, speaker=speaker, sample_rate=sample_rate)
 
-    # Generate audio with specified speaker and text
-    audio = model.apply_tts(text=text, speaker=speaker, sample_rate=sample_rate)
-
-    # Convert audio tensor to numpy array, scale to 16-bit PCM, and save as .wav
     audio_numpy = audio.cpu().numpy()
     audio_int16 = (audio_numpy * 32767).astype(np.int16)
 
-    with wave.open(output_path, 'wb') as f:
+    with wave.open(output_path, "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(sample_rate)
